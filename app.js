@@ -6,6 +6,11 @@ const RECENT_SEARCHES_KEY = "kainan_recent_searches";
 const RESULTS_PER_PAGE = 10;
 let currentResultsPage = 1;
 let vendorSubmittedPage = 1;
+let vendorSubmittedDateFrom = "";
+let vendorSubmittedDateTo = "";
+let cartPreviousPage = "home";
+let cartPreviousLayout = "split";
+let cartPreviousNav = "";
 
 // ---------- Elements ----------
 const $cards = document.getElementById("cards");
@@ -21,7 +26,6 @@ const $bottomNav = document.getElementById("bottom-nav");
 const $craveForm = document.getElementById("crave-form");
 const $craveInput = document.getElementById("crave-input");
 const $suggest = document.getElementById("suggest");
-const $homeCats = document.getElementById("home-cats");
 const $homeStalls = document.getElementById("home-stalls");
 const $auth = document.getElementById("auth");
 const $adminPanel = document.getElementById("admin-panel");
@@ -111,6 +115,44 @@ function renderChips() {
   });
 }
 
+function createSponsoredAd(stall, variant, layout = "split") {
+  const ad = document.createElement("button");
+  ad.type = "button";
+  ad.className = `ad-card ad-card--${variant}`;
+
+  const label = document.createElement("span");
+  label.className = "ad-label";
+  label.textContent = variant === "featured"
+    ? "Featured campus partner"
+    : variant === "deal"
+      ? "Sponsored pick"
+      : variant === "banner"
+        ? "Campus spotlight · Sponsored"
+        : "Sponsored";
+
+  const art = document.createElement("span");
+  art.className = "ad-art";
+  art.style.setProperty("--stall-color", stall.color);
+  art.setAttribute("aria-hidden", "true");
+  art.textContent = stall.emoji;
+
+  const copy = document.createElement("span");
+  copy.className = "ad-copy";
+  const name = document.createElement("strong");
+  name.textContent = stall.name;
+  const detail = document.createElement("span");
+  detail.className = "ad-detail";
+  detail.textContent = `${stall.category} · ${stall.eta}`;
+  const action = document.createElement("span");
+  action.className = "ad-action";
+  action.textContent = variant === "deal" ? "Explore the menu →" : "See what’s cooking →";
+  copy.append(name, detail, action);
+  ad.append(label, art, copy);
+  ad.setAttribute("aria-label", `Sponsored: ${stall.name} — See menu`);
+  ad.addEventListener("click", () => showResults({ q: stall.name, layout }));
+  return ad;
+}
+
 // ---------- List + markers ----------
 function renderList() {
   const allResults = STALLS.filter(matches);
@@ -157,7 +199,7 @@ function renderList() {
   }
 
   // Zoom the map to every matching shop, not only the first page of list cards.
-  if (allResults.length) {
+  if (allResults.length && !$results.classList.contains("list-only")) {
     const bounds = L.latLngBounds(allResults.map((s) => [s.lat, s.lng]));
     map.fitBounds(bounds, { padding: [50, 50], maxZoom: 19 });
   }
@@ -300,14 +342,6 @@ function renderHome() {
     $suggest.appendChild(makeHomeChip(word, () => showResults({ q: word })))
   );
 
-  $homeCats.innerHTML = "";
-  const categoryIcons = { "Street food": "🍢", "Rice meals": "🍳", Drinks: "🧋", Dessert: "🍰", Grill: "🍗" };
-  [...new Set(STALLS.map((s) => s.category))].forEach((cat) => {
-    const btn = makeHomeChip(cat, () => showResults({ cat }));
-    btn.innerHTML = `<span aria-hidden="true">${categoryIcons[cat] || "🍴"}</span><span>${cat}</span>`;
-    $homeCats.appendChild(btn);
-  });
-
   $homeStalls.innerHTML = "";
   STALLS.forEach((stall) => {
     const button = document.createElement("button");
@@ -321,24 +355,26 @@ function renderHome() {
 
   const adGrid = document.getElementById("home-ad-grid");
   adGrid.replaceChildren();
-  STALLS.slice(0, 8).forEach((stall, index) => {
-    const adType = index < 2
-      ? "Exclusive Brand Sponsor"
-      : index < 6
-        ? "Standard Advertising"
-        : "Sponsored Promotion";
-    const ad = document.createElement("button");
-    ad.type = "button";
-    ad.className = "ad-card";
-    ad.innerHTML = `
-      <span class="ad-label">${escapeHTML(adType)}</span>
-      <span class="ad-art" style="--stall-color:${stall.color}" aria-hidden="true">${stall.emoji}</span>
-      <strong></strong>
-      <span>${stall.category} · ${stall.eta}</span>`;
-    ad.querySelector("strong").textContent = stall.name;
-    ad.addEventListener("click", () => showResults({ q: stall.name }));
-    adGrid.appendChild(ad);
+  ["featured", "compact", "deal"].forEach((variant, index) => {
+    adGrid.appendChild(createSponsoredAd(STALLS[index], variant));
   });
+
+  const promo = document.getElementById("home-promo-placement");
+  promo.replaceChildren(createSponsoredAd(STALLS[7], "banner"));
+
+  const cartAds = document.getElementById("cart-ad-grid");
+  cartAds.replaceChildren(
+    createSponsoredAd(STALLS[1], "compact"),
+    createSponsoredAd(STALLS[4], "deal"),
+    createSponsoredAd(STALLS[6], "compact"),
+  );
+
+  const searchAds = document.getElementById("search-ad-grid");
+  searchAds.replaceChildren(
+    createSponsoredAd(STALLS[2], "featured", "list"),
+    createSponsoredAd(STALLS[4], "deal", "list"),
+    createSponsoredAd(STALLS[10], "compact", "list"),
+  );
 }
 
 function renderRecentSearches() {
@@ -373,11 +409,17 @@ function renderRecentSearches() {
   }
 }
 
-function showResults({ q = "", cat = "All" } = {}) {
+function setResultsLayout(layout) {
+  $results.classList.toggle("map-only", layout === "map");
+  $results.classList.toggle("list-only", layout === "list");
+}
+
+function showResults({ q = "", cat = "All", layout = "split" } = {}) {
   query = q;
   activeCategory = cat;
   currentResultsPage = 1;
   $search.value = q;
+  setResultsLayout(layout);
 
   if (q.trim()) {
     try {
@@ -394,10 +436,11 @@ function showResults({ q = "", cat = "All" } = {}) {
   $auth.hidden = true;
   $results.hidden = false;
   $profilePage.hidden = true;
+  $cartPage.hidden = true;
   $detailView.hidden = true;
   $listView.hidden = false;
 
-  map.invalidateSize(); // the map was hidden, so tell Leaflet its real size
+  if (layout !== "list") map.invalidateSize();
   renderChips();
   renderList();
   renderRecentSearches();
@@ -409,7 +452,9 @@ function showHome() {
   $results.hidden = true;
   $auth.hidden = true;
   $profilePage.hidden = true;
+  $cartPage.hidden = true;
   $home.hidden = false;
+  $cartToggle.setAttribute("aria-expanded", "false");
   $craveInput.value = "";
   updateCustomerChrome("home");
   $craveInput.focus();
@@ -417,7 +462,12 @@ function showHome() {
 
 $craveForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  showResults({ q: $craveInput.value });
+  showResults({ q: $craveInput.value, layout: "list" });
+});
+$search.addEventListener("focus", () => {
+  if ($results.hidden) return;
+  setResultsLayout("list");
+  setActiveNav("search");
 });
 document.getElementById("see-all").addEventListener("click", () => showResults());
 document.getElementById("brand").addEventListener("click", showHome);
@@ -425,7 +475,7 @@ document.getElementById("brand").addEventListener("click", showHome);
 // ---------- Demo cart ----------
 const $cartToggle = document.getElementById("cart-toggle");
 const $cartDock = document.getElementById("cart-dock");
-const $cartPanel = document.getElementById("cart-panel");
+const $cartPage = document.getElementById("cart-page");
 const $cartItems = document.getElementById("cart-items");
 const $cartEmpty = document.getElementById("cart-empty");
 const $cartCount = document.getElementById("cart-count");
@@ -469,16 +519,14 @@ function setCartItemQuantity(stall, item, quantity) {
   }
   if (quantity > (existing?.quantity || 0) && !isOpenNow(stall)) {
     $cartMessage.textContent = `${stall.name} is closed right now and cannot accept orders.`;
-    $cartPanel.hidden = false;
-    $cartToggle.setAttribute("aria-expanded", "true");
+    showCartPage();
     renderCart();
     return;
   }
   const currentStallId = cart.size ? Number([...cart.keys()][0].split(":")[0]) : null;
   if (quantity > 0 && currentStallId !== null && currentStallId !== stall.id) {
     $cartMessage.textContent = "Checkout is one stall at a time. Remove the current stall's items before adding from another stall.";
-    $cartPanel.hidden = false;
-    $cartToggle.setAttribute("aria-expanded", "true");
+    showCartPage();
     return;
   }
   cart.set(key, {
@@ -587,23 +635,56 @@ function setActiveNav(name) {
 
 function updateCustomerChrome(activeNav = "") {
   const user = currentUser();
-  const customerPageVisible = !$home.hidden || !$results.hidden || !$profilePage.hidden;
+  const customerPageVisible = !$home.hidden || !$results.hidden || !$profilePage.hidden || !$cartPage.hidden;
   const enabled = customerPageVisible && (!user || user.role === "customer");
   $bottomNav.hidden = !enabled;
-  $cartDock.hidden = !enabled;
+  $cartDock.hidden = !enabled || !$cartPage.hidden;
   document.body.classList.toggle("has-bottom-nav", enabled);
-  renderFloatingOrderStatus();
+  renderCustomerOrderChat();
   if (!enabled) {
-    $cartPanel.hidden = true;
     $cartToggle.setAttribute("aria-expanded", "false");
     return;
   }
-  if (activeNav) {
-    if (activeNav !== "cart") {
-      $cartPanel.hidden = true;
-      $cartToggle.setAttribute("aria-expanded", "false");
-    }
-    setActiveNav(activeNav);
+  if (activeNav) setActiveNav(activeNav);
+}
+
+function showCartPage() {
+  if ($cartPage.hidden) {
+    cartPreviousPage = !$results.hidden ? "results" : !$profilePage.hidden ? "profile" : "home";
+    cartPreviousLayout = $results.classList.contains("map-only")
+      ? "map"
+      : $results.classList.contains("list-only") ? "list" : "split";
+    const activeButton = [...$bottomNav.querySelectorAll("[data-nav]")]
+      .find((button) => button.getAttribute("aria-pressed") === "true");
+    cartPreviousNav = activeButton ? activeButton.dataset.nav : "";
+  }
+  $home.hidden = true;
+  $results.hidden = true;
+  $auth.hidden = true;
+  $profilePage.hidden = true;
+  $cartPage.hidden = false;
+  $cartToggle.setAttribute("aria-expanded", "true");
+  updateCustomerChrome("cart");
+  window.scrollTo(0, 0);
+}
+
+function closeCartPage() {
+  $cartPage.hidden = true;
+  $cartToggle.setAttribute("aria-expanded", "false");
+  if (cartPreviousPage === "results") {
+    $home.hidden = true;
+    $auth.hidden = true;
+    $profilePage.hidden = true;
+    $results.hidden = false;
+    setResultsLayout(cartPreviousLayout);
+    if (cartPreviousLayout !== "list") map.invalidateSize();
+    updateCustomerChrome();
+    setActiveNav(cartPreviousNav);
+    window.scrollTo(0, 0);
+  } else if (cartPreviousPage === "profile") {
+    showProfile();
+  } else {
+    showHome();
   }
 }
 
@@ -617,6 +698,7 @@ function showProfile() {
   $home.hidden = true;
   $results.hidden = true;
   $auth.hidden = true;
+  $cartPage.hidden = true;
   $profilePage.hidden = false;
   renderProfile();
   updateCustomerChrome("profile");
@@ -631,23 +713,17 @@ $bottomNav.addEventListener("click", (event) => {
       showHome();
       break;
     case "search":
-      document.getElementById("results").classList.remove("map-only");
-      showResults();
+      showResults({ layout: "list" });
       setActiveNav("search");
       $search.focus();
       break;
     case "map":
-      document.getElementById("results").classList.add("map-only");
-      showResults();
+      showResults({ layout: "map" });
       setActiveNav("map");
-      map.invalidateSize();
       document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "start" });
       break;
     case "cart": {
-      const willOpen = $cartPanel.hidden;
-      $cartPanel.hidden = !willOpen;
-      $cartToggle.setAttribute("aria-expanded", String(willOpen));
-      setActiveNav(willOpen ? "cart" : "");
+      showCartPage();
       break;
     }
     case "profile":
@@ -657,15 +733,9 @@ $bottomNav.addEventListener("click", (event) => {
 });
 
 $cartToggle.addEventListener("click", () => {
-  const willOpen = $cartPanel.hidden;
-  $cartPanel.hidden = !willOpen;
-  $cartToggle.setAttribute("aria-expanded", String(willOpen));
+  showCartPage();
 });
-document.getElementById("cart-close").addEventListener("click", () => {
-  $cartPanel.hidden = true;
-  $cartToggle.setAttribute("aria-expanded", "false");
-  setActiveNav("");
-});
+document.getElementById("cart-close").addEventListener("click", closeCartPage);
 $cartCheckout.addEventListener("click", () => {
   const quantity = [...cart.values()].reduce((sum, item) => sum + item.quantity, 0);
   const estimate = 8 + Math.max(0, quantity - 1) * 3;
@@ -824,7 +894,6 @@ $placeOrder.addEventListener("click", () => {
   }
   document.getElementById("order-complete-message").textContent =
     `Your demo order was sent to the vendor. Pickup: ${selectedPickupDescription()}. Payment: ${selectedPayment === "gcash" ? "GCash" : "Maya"}. This app did not collect or verify payment.`;
-  document.getElementById("order-vendor-status").textContent = "Status: Awaiting Confirmation · Waiting for the vendor to confirm your order/payment.";
   $reviewStep.hidden = true;
   $orderComplete.hidden = false;
   document.getElementById("checkout-step-label").textContent = "Order submitted";
@@ -832,7 +901,7 @@ $placeOrder.addEventListener("click", () => {
   cancelButton.hidden = false;
   cancelButton.disabled = false;
   cancelButton.textContent = "Cancel order · 2:00";
-  renderFloatingOrderStatus();
+  renderCustomerOrderChat();
 });
 
 document.getElementById("new-order").addEventListener("click", () => {
@@ -840,12 +909,10 @@ document.getElementById("new-order").addEventListener("click", () => {
   renderCart();
   $checkoutFlow.hidden = true;
   $cartContent.hidden = false;
-  $cartPanel.hidden = true;
-  $cartToggle.setAttribute("aria-expanded", "false");
-  setActiveNav("");
+  closeCartPage();
 });
 
-document.getElementById("floating-order-history").addEventListener("click", showProfile);
+document.getElementById("chat-order-history").addEventListener("click", showProfile);
 document.getElementById("cancel-active-order").addEventListener("click", () => {
   if (activeCustomerOrderId) cancelCustomerOrder(activeCustomerOrderId);
 });
@@ -855,17 +922,6 @@ document.getElementById("chat-head").addEventListener("click", () => {
   const willOpen = panel.hidden;
   panel.hidden = !willOpen;
   document.getElementById("chat-head").setAttribute("aria-expanded", String(willOpen));
-  if (willOpen && activeCustomerOrderId) {
-    try {
-      const orders = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]");
-      const order = (Array.isArray(orders) ? orders : [])
-        .find((entry) => entry && entry.id === activeCustomerOrderId);
-      if (order) {
-        sessionStorage.setItem(`chat_read_${order.id}`, order.statusUpdatedAt || order.confirmedAt || "");
-        document.getElementById("chat-head-badge").hidden = true;
-      }
-    } catch (_) {}
-  }
 });
 
 document.getElementById("chat-panel-close").addEventListener("click", () => {
@@ -882,12 +938,13 @@ const SESSION_KEY = "kainan_session";
 const ORDERS_KEY = "kainan_demo_orders";
 const VENDOR_MENUS_KEY = "kainan_vendor_menus";
 const VENDOR_SHOP_STATUS_KEY = "kainan_vendor_shop_status";
-const VENDOR_QUEUE_KEY = "kainan_vendor_queues";
 const ORDER_CANCEL_WINDOW_MS = 2 * 60 * 1000;
 const ADMIN_EMAIL = "admin@iskoqueue.local";
 const ADMIN_PASSWORD = "AdminDemo2026!";
 const DEMO_VENDOR_EMAIL = "demo.vendor@iskoqueue.local";
 const DEMO_VENDOR_PASSWORD = "VendorDemo2026!";
+const DEMO_CUSTOMER_EMAIL = "demo.customer@iskoqueue.local";
+const DEMO_CUSTOMER_PASSWORD = "CustomerDemo2026!";
 const DEMO_VENDOR_STALL_ID = 1;
 const ORDER_STATUSES = [
   { id: "awaiting-confirmation", label: "Awaiting Confirmation" },
@@ -1140,14 +1197,16 @@ function cancelCustomerOrder(orderId) {
     order.orderStatus = "cancelled";
     order.cancelledAt = new Date().toISOString();
     localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
-    renderFloatingOrderStatus();
+    renderCustomerOrderChat();
     if (!$profilePage.hidden) renderProfile();
-    document.getElementById("order-vendor-status").textContent =
-      "Status: Cancelled · This order was cancelled.";
-    document.getElementById("cancel-active-order").hidden = true;
+    if (activeCustomerOrderId === orderId) {
+      document.getElementById("cancel-active-order").hidden = true;
+    }
     return true;
   } catch (err) {
-    document.getElementById("order-vendor-status").textContent =
+    const error = document.getElementById("chat-order-error");
+    error.hidden = false;
+    error.textContent =
       `Could not cancel order: ${err.message}`;
     return false;
   }
@@ -1174,53 +1233,109 @@ function orderTrackingText(order) {
     : `Status: ${status}`;
 }
 
-function renderOrderChat(order) {
+function renderOrderChat(orders, activeOrderCount) {
   const chatHead = document.getElementById("chat-head");
   const badge = document.getElementById("chat-head-badge");
   const messages = document.getElementById("chat-messages");
-  const stall = order
-    ? STALLS.find((entry) => entry.id === Number(order.stallId))
-    : null;
 
-  if (!order) {
+  if (!orders.length) {
     chatHead.hidden = true;
-    document.getElementById("chat-panel").hidden = true;
+    const panel = document.getElementById("chat-panel");
+    panel.hidden = true;
+    document.getElementById("chat-stall-name").textContent = "Your orders";
+    document.getElementById("chat-stall-status").textContent = "No active orders";
+    badge.hidden = true;
+    badge.textContent = "0";
+    messages.replaceChildren();
+    document.getElementById("chat-order-error").hidden = true;
+    chatHead.setAttribute("aria-expanded", "false");
     return;
   }
 
   chatHead.hidden = false;
   document.getElementById("chat-stall-name").textContent =
-    stall ? stall.name : "Order updates";
-  document.getElementById("chat-stall-status").textContent =
-    orderStatusLabel(order);
-
-  const unreadKey = `chat_read_${order.id}`;
-  const statusVersion = order.statusUpdatedAt || order.confirmedAt || order.createdAt || "";
-  const unread = sessionStorage.getItem(unreadKey) !== statusVersion;
-  badge.hidden = !unread;
-  badge.textContent = unread ? "1" : "0";
-
+    activeOrderCount ? "Your orders" : "Order updates";
+  document.getElementById("chat-stall-status").textContent = activeOrderCount
+    ? `${activeOrderCount} active ${activeOrderCount === 1 ? "order" : "orders"}`
+    : `${orders.length} previous ${orders.length === 1 ? "order" : "orders"}`;
+  badge.hidden = activeOrderCount === 0;
+  badge.textContent = activeOrderCount > 99 ? "99+" : String(activeOrderCount);
+  chatHead.setAttribute(
+    "aria-label",
+    activeOrderCount
+      ? `Open order chat, ${activeOrderCount} active ${activeOrderCount === 1 ? "order" : "orders"}`
+      : `Open order chat, ${orders.length} previous order ${orders.length === 1 ? "status" : "statuses"}`
+  );
+  document.getElementById("chat-order-error").hidden = true;
   messages.replaceChildren();
-  const statusMessage = document.createElement("p");
-  statusMessage.className = "chat-message";
-  statusMessage.textContent = orderTrackingText(order);
-  const time = document.createElement("small");
-  const updated = new Date(order.statusUpdatedAt || order.confirmedAt || order.createdAt);
-  time.textContent = !Number.isNaN(updated.getTime())
-    ? updated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : "Order update";
-  statusMessage.appendChild(time);
-  messages.appendChild(statusMessage);
+  orders.forEach((order) => {
+    const stall = STALLS.find((entry) => entry.id === Number(order.stallId));
+    const card = document.createElement("article");
+    const cancelled = order.orderStatus === "cancelled";
+    card.className = `chat-order-card${cancelled ? " is-cancelled" : ""}`;
+
+    const heading = document.createElement("div");
+    heading.className = "chat-order-card-header";
+    const stallName = document.createElement("strong");
+    stallName.textContent = stall ? stall.name : "Food stall";
+    const statusLabel = document.createElement("span");
+    statusLabel.className = `chat-order-card-status${cancelled ? " is-cancelled" : ""}`;
+    statusLabel.textContent = orderStatusLabel(order);
+    heading.append(stallName, statusLabel);
+    card.appendChild(heading);
+
+    const items = document.createElement("p");
+    items.className = "chat-order-card-items";
+    items.textContent = `Items · ${String(order.itemSummary || "Order items")}`;
+    card.appendChild(items);
+
+    const status = document.createElement("p");
+    status.className = `chat-order-card-tracking${cancelled ? " is-cancelled" : ""}`;
+    status.textContent = order.queueNumber
+      ? `Status: ${orderStatusLabel(order)}`
+      : orderTrackingText(order);
+    card.appendChild(status);
+
+    if (order.queueNumber) {
+      const queue = document.createElement("p");
+      queue.className = "chat-order-card-queue";
+      queue.textContent = `Queue number · ${order.queueNumber}`;
+      card.appendChild(queue);
+    }
+
+    const updated = new Date(order.statusUpdatedAt || order.confirmedAt || order.createdAt);
+    if (!Number.isNaN(updated.getTime())) {
+      const time = document.createElement("small");
+      time.className = "chat-order-card-time";
+      time.textContent = `Updated ${updated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+      card.appendChild(time);
+    }
+
+    if (order.orderStatus === "awaiting-confirmation") {
+      const cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.className = "chat-order-cancel";
+      cancelButton.dataset.cancelOrderId = order.id;
+      const cancellable = canCancelOrder(order);
+      cancelButton.disabled = !cancellable;
+      cancelButton.textContent = cancellable
+        ? `Cancel order · ${formatCancelRemaining(order)}`
+        : "Cancellation window closed";
+      cancelButton.addEventListener("click", () => cancelCustomerOrder(order.id));
+      card.appendChild(cancelButton);
+    }
+
+    messages.appendChild(card);
+  });
 }
 
-function renderFloatingOrderStatus() {
-  const notification = document.getElementById("floating-order-status");
+function renderCustomerOrderChat() {
   const user = currentUser();
-  const customerPageVisible = !$home.hidden || !$results.hidden || !$profilePage.hidden;
+  const customerPageVisible = !$home.hidden || !$results.hidden || !$profilePage.hidden || !$cartPage.hidden;
   if (!user || user.role !== "customer" || !customerPageVisible) {
-    notification.hidden = true;
     document.getElementById("chat-head").hidden = true;
     document.getElementById("chat-panel").hidden = true;
+    document.getElementById("chat-head").setAttribute("aria-expanded", "false");
     return;
   }
 
@@ -1228,41 +1343,47 @@ function renderFloatingOrderStatus() {
     const storedOrders = localStorage.getItem(ORDERS_KEY);
     const orders = storedOrders ? JSON.parse(storedOrders) : [];
     if (!Array.isArray(orders)) throw new Error("Saved order data is invalid.");
-    const order = orders
-      .filter((entry) => entry && entry.customerEmail === user.email
-        && entry.orderStatus !== "completed" && entry.orderStatus !== "cancelled")
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
-    if (!order) {
-      notification.hidden = true;
-      renderOrderChat(null);
+    const allCustomerOrders = orders
+      .filter((entry) => entry && entry.customerEmail === user.email)
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    if (!allCustomerOrders.length) {
+      renderOrderChat([], 0);
       return;
     }
 
-    const stall = STALLS.find((entry) => entry.id === Number(order.stallId));
-    document.getElementById("floating-order-stall").textContent = stall ? stall.name : "Your food stall";
-    document.getElementById("floating-order-items").textContent = String(order.itemSummary || "Order items");
-    document.getElementById("floating-order-stage").textContent = orderStatusLabel(order);
-    const queue = document.getElementById("floating-order-queue");
-    queue.hidden = !order.queueNumber;
-    queue.textContent = order.queueNumber ? `Queue number · ${order.queueNumber}` : "";
-    const cancelButton = document.getElementById("floating-order-cancel");
-    cancelButton.dataset.orderId = order.id;
-    const cancellable = canCancelOrder(order);
-    cancelButton.hidden = false;
-    cancelButton.disabled = !cancellable;
-    cancelButton.textContent = cancellable
-      ? `Cancel order · ${formatCancelRemaining(order)}`
-      : "Cancellation window closed";
-    cancelButton.onclick = () => cancelCustomerOrder(order.id);
-    notification.hidden = false;
-    renderOrderChat(order);
+    const chatOrders = allCustomerOrders.filter((order) => order.orderStatus !== "completed");
+    const activeOrders = chatOrders.filter((order) =>
+      order.orderStatus !== "completed" && order.orderStatus !== "cancelled");
+    renderOrderChat(chatOrders, activeOrders.length);
   } catch (err) {
-    notification.hidden = false;
-    document.getElementById("floating-order-stall").textContent = "Order status unavailable";
-    document.getElementById("floating-order-items").textContent = `Could not load your order: ${err.message}`;
-    document.getElementById("floating-order-stage").textContent = "";
-    document.getElementById("floating-order-queue").hidden = true;
+    document.getElementById("chat-head").hidden = false;
+    document.getElementById("chat-stall-name").textContent = "Order updates";
+    document.getElementById("chat-stall-status").textContent = "Unavailable";
+    document.getElementById("chat-head-badge").hidden = true;
+    document.getElementById("chat-messages").replaceChildren();
+    const error = document.getElementById("chat-order-error");
+    error.hidden = false;
+    error.textContent =
+      `Could not load your order: ${err.message}`;
   }
+}
+
+async function ensureDemoCustomerData() {
+  const users = getUsers();
+  const demoCustomer = users[DEMO_CUSTOMER_EMAIL];
+  if (demoCustomer && demoCustomer.demoAccount === true) return;
+  if (demoCustomer) throw new Error("The demo customer email is already in use.");
+
+  const salt = randomSalt();
+  users[DEMO_CUSTOMER_EMAIL] = {
+    name: "Demo Customer",
+    role: "customer",
+    demoAccount: true,
+    salt,
+    hash: await hashPassword(DEMO_CUSTOMER_PASSWORD, salt),
+    createdAt: new Date().toISOString(),
+  };
+  saveUsers(users);
 }
 
 async function ensureDemoVendorData() {
@@ -1423,6 +1544,7 @@ function showAuth(mode = "login") {
   $home.hidden = true;
   $results.hidden = true;
   $profilePage.hidden = true;
+  $cartPage.hidden = true;
   $auth.hidden = false;
   setAuthMode(mode);
   updateCustomerChrome();
@@ -1496,75 +1618,9 @@ function openAdminPanel() {
   $results.hidden = true;
   $auth.hidden = true;
   $profilePage.hidden = true;
+  $cartPage.hidden = true;
   $adminPanel.hidden = false;
   updateCustomerChrome();
-}
-
-function readVendorQueues() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(VENDOR_QUEUE_KEY) || "{}");
-    return saved && typeof saved === "object" ? saved : {};
-  } catch (_) {
-    return {};
-  }
-}
-
-function saveVendorQueues(queues) {
-  localStorage.setItem(VENDOR_QUEUE_KEY, JSON.stringify(queues));
-}
-
-function getVendorQueue(stallId) {
-  const queues = readVendorQueues();
-  if (!queues[String(stallId)]) {
-    queues[String(stallId)] = { waiting: [], nowServing: null, served: 0, paused: false };
-  }
-  return { queues, queue: queues[String(stallId)] };
-}
-
-function getNextQueueNumber(stallId) {
-  const { queue } = getVendorQueue(stallId);
-  const numbers = [...queue.waiting.map((entry) => Number(entry.number) || 0), queue.nowServing ? Number(queue.nowServing.number) || 0 : 0];
-  return Math.max(...numbers, 0) + 1;
-}
-
-function renderVendorQueue(stallId) {
-  const { queue } = getVendorQueue(stallId);
-  const waiting = Array.isArray(queue.waiting) ? queue.waiting : [];
-  const nowServing = queue.nowServing;
-
-  document.getElementById("vendor-now-serving").textContent =
-    nowServing ? `#${String(nowServing.number).padStart(3, "0")}` : "#000";
-  document.getElementById("vendor-now-customer").textContent =
-    nowServing ? nowServing.name : "Queue is empty";
-  document.getElementById("vendor-now-status").textContent =
-    queue.paused ? "Queue paused" : nowServing ? nowServing.service : "Waiting for the next customer";
-  document.getElementById("vendor-queue-waiting").textContent = String(waiting.length);
-  document.getElementById("vendor-queue-estimate").textContent =
-    `${waiting.length * 5} min`;
-  document.getElementById("vendor-queue-served").textContent = String(queue.served || 0);
-  document.getElementById("vendor-queue-count").textContent =
-    `${waiting.length + (nowServing ? 1 : 0)} ${waiting.length + (nowServing ? 1 : 0) === 1 ? "customer" : "customers"} total`;
-  document.getElementById("vendor-pause-queue").textContent =
-    queue.paused ? "Resume queue" : "Pause queue";
-
-  const list = document.getElementById("vendor-queue-list");
-  list.replaceChildren();
-  waiting.forEach((entry) => {
-    const row = document.createElement("div");
-    row.className = "vendor-queue-row";
-    const number = document.createElement("strong");
-    number.textContent = `#${String(entry.number).padStart(3, "0")}`;
-    const name = document.createElement("span");
-    name.textContent = entry.name;
-    row.append(number, name);
-    list.appendChild(row);
-  });
-  if (!waiting.length && !nowServing) {
-    const empty = document.createElement("p");
-    empty.className = "vendor-order-count";
-    empty.textContent = "No customers in queue.";
-    list.appendChild(empty);
-  }
 }
 
 function renderVendorOrders(stallId) {
@@ -1591,6 +1647,7 @@ function renderVendorOrders(stallId) {
     order.orderStatus !== "completed" && order.orderStatus !== "cancelled" && order.demoSample !== true);
   const pendingCount = document.getElementById("vendor-pending-count");
   pendingCount.textContent = String(pendingOrders.length);
+  document.getElementById("vendor-submitted-count").textContent = String(vendorOrders.length);
   document.getElementById("vendor-pending-empty").hidden = pendingOrders.length > 0;
   pendingList.replaceChildren();
   pendingOrders.forEach((order) => {
@@ -1623,11 +1680,24 @@ function renderVendorOrders(stallId) {
     pendingList.appendChild(row);
   });
   list.replaceChildren();
-  document.getElementById("vendor-orders-empty").hidden = vendorOrders.length > 0;
-  const submittedTotalPages = Math.max(1, Math.ceil(vendorOrders.length / RESULTS_PER_PAGE));
+  const submittedOrders = filterOrdersByDateRange(
+    vendorOrders,
+    vendorSubmittedDateFrom,
+    vendorSubmittedDateTo,
+  );
+  const submittedEmpty = document.getElementById("vendor-orders-empty");
+  submittedEmpty.hidden = submittedOrders.length > 0;
+  submittedEmpty.textContent = vendorOrders.length && submittedOrders.length === 0
+    ? "No submitted orders match this date range."
+    : "No submitted demo orders for this stall yet.";
+  document.getElementById("vendor-order-date-filter-message").textContent =
+    vendorSubmittedDateFrom || vendorSubmittedDateTo
+      ? `Showing ${submittedOrders.length} of ${vendorOrders.length} submitted orders.`
+      : "";
+  const submittedTotalPages = Math.max(1, Math.ceil(submittedOrders.length / RESULTS_PER_PAGE));
   vendorSubmittedPage = Math.min(vendorSubmittedPage, submittedTotalPages);
   const submittedStart = (vendorSubmittedPage - 1) * RESULTS_PER_PAGE;
-  vendorOrders.slice(submittedStart, submittedStart + RESULTS_PER_PAGE).forEach((order) => {
+  submittedOrders.slice(submittedStart, submittedStart + RESULTS_PER_PAGE).forEach((order) => {
     const row = document.createElement("tr");
     const dateCell = document.createElement("td");
     const itemsCell = document.createElement("td");
@@ -1672,6 +1742,16 @@ function renderVendorOrders(stallId) {
       pagination.appendChild(button);
     }
   }
+}
+
+function filterOrdersByDateRange(orders, from, to) {
+  if (!from && !to) return orders;
+  const start = from ? new Date(`${from}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
+  const end = to ? new Date(`${to}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
+  return orders.filter((order) => {
+    const createdAt = new Date(order.createdAt).getTime();
+    return Number.isFinite(createdAt) && createdAt >= start && createdAt <= end;
+  });
 }
 
 function advanceVendorOrder(orderId, stallId) {
@@ -1746,10 +1826,9 @@ function handleOrdersUpdate(oldValue, newValue) {
     if (activeCustomerOrderId) {
       const order = newOrders.find((entry) => entry && entry.id === activeCustomerOrderId);
       if (order) {
-        document.getElementById("order-vendor-status").textContent = orderTrackingText(order);
       }
     }
-    renderFloatingOrderStatus();
+    renderCustomerOrderChat();
     if (user && user.role === "customer" && !$profilePage.hidden) renderProfile();
   } catch (err) {
     if (user && user.role === "vendor" && !$vendorPanel.hidden) {
@@ -1815,18 +1894,6 @@ function updateOrderCancellationTimers() {
       }
     }
 
-    const floatingCancel = document.getElementById("floating-order-cancel");
-    if (floatingCancel.dataset.orderId) {
-      const floatingOrder = orders.find((entry) =>
-        entry && entry.id === floatingCancel.dataset.orderId);
-      if (floatingOrder) {
-        const cancellable = canCancelOrder(floatingOrder);
-        floatingCancel.disabled = !cancellable;
-        floatingCancel.textContent = cancellable
-          ? `Cancel order · ${formatCancelRemaining(floatingOrder)}`
-          : "Cancellation window closed";
-      }
-    }
   } catch (_) {
     // Cancellation timers are local UI updates and should not interrupt order polling.
   }
@@ -1895,10 +1962,13 @@ function addVendorMenuRow(item = { name: "", desc: "", price: "" }) {
 
 function renderVendorMenu(stall) {
   const statusText = document.getElementById("vendor-shop-status");
+  const sidebarStatus = document.getElementById("vendor-sidebar-status");
   const toggleButton = document.getElementById("vendor-shop-toggle");
   const open = isOpenNow(stall);
   statusText.textContent = open ? "Your shop is open and can accept orders." : "Your shop is closed and cannot accept orders.";
   statusText.classList.toggle("is-closed", !open);
+  sidebarStatus.textContent = open ? "Open" : "Closed";
+  sidebarStatus.classList.toggle("is-closed", !open);
   toggleButton.textContent = open ? "Close shop" : "Open shop";
   toggleButton.setAttribute("aria-label", open ? "Close shop" : "Open shop");
 
@@ -1941,6 +2011,17 @@ function setVendorShopStatus(stall, isOpen) {
   }
 }
 
+function setVendorView(view) {
+  const panels = [...$vendorPanel.querySelectorAll("[data-vendor-view-panel]")];
+  if (!panels.some((panel) => panel.dataset.vendorViewPanel === view)) return;
+  panels.forEach((panel) => {
+    panel.hidden = panel.dataset.vendorViewPanel !== view;
+  });
+  $vendorPanel.querySelectorAll("[data-vendor-view]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.vendorView === view));
+  });
+}
+
 function openVendorPanel() {
   const user = currentUser();
   const stall = user && user.role === "vendor"
@@ -1958,10 +2039,10 @@ function openVendorPanel() {
     document.getElementById("vendor-stall-name").textContent = stall.name;
     renderVendorMenu(stall);
     renderVendorOrders(stall.id);
-    renderVendorQueue(stall.id);
   } catch (err) {
     $home.hidden = true;
     $results.hidden = true;
+    $cartPage.hidden = true;
     $adminPanel.hidden = true;
     $vendorPanel.hidden = true;
     $auth.hidden = false;
@@ -1973,8 +2054,10 @@ function openVendorPanel() {
   $results.hidden = true;
   $auth.hidden = true;
   $profilePage.hidden = true;
+  $cartPage.hidden = true;
   $adminPanel.hidden = true;
   $vendorPanel.hidden = false;
+  setVendorView("overview");
   updateCustomerChrome();
 }
 
@@ -2043,7 +2126,9 @@ $signupForm.addEventListener("submit", async (e) => {
     const password = document.getElementById("signup-password").value;
 
     const users = getUsers();
-    if (email === ADMIN_EMAIL || email === DEMO_VENDOR_EMAIL) return authError("That email is reserved.");
+    if ([ADMIN_EMAIL, DEMO_VENDOR_EMAIL, DEMO_CUSTOMER_EMAIL].includes(email)) {
+      return authError("That email is reserved.");
+    }
     if (users[email]) return authError("That email already has an account. Try logging in.");
 
     const salt = randomSalt();
@@ -2083,7 +2168,9 @@ $vendorSignupForm.addEventListener("submit", async (e) => {
     const password = document.getElementById("vendor-signup-password").value;
     const stallId = Number(document.getElementById("vendor-signup-stall").value);
     const users = getUsers();
-    if (email === ADMIN_EMAIL || email === DEMO_VENDOR_EMAIL) return authError("That email is reserved.");
+    if ([ADMIN_EMAIL, DEMO_VENDOR_EMAIL, DEMO_CUSTOMER_EMAIL].includes(email)) {
+      return authError("That email is reserved.");
+    }
     if (users[email]) return authError("That email already has an account. Try logging in.");
     if (!STALLS.some((stall) => stall.id === stallId)) return authError("Choose a valid stall.");
 
@@ -2143,62 +2230,41 @@ document.getElementById("vendor-logout").addEventListener("click", () => {
   showAuth("vendor");
 });
 
+document.getElementById("vendor-sidebar-nav").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-vendor-view]");
+  if (button) setVendorView(button.dataset.vendorView);
+});
+
+document.getElementById("vendor-order-date-filter").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const from = document.getElementById("vendor-order-date-from").value;
+  const to = document.getElementById("vendor-order-date-to").value;
+  const message = document.getElementById("vendor-order-date-filter-message");
+  if (from && to && from > to) {
+    message.textContent = "The start date must be on or before the end date.";
+    return;
+  }
+  vendorSubmittedDateFrom = from;
+  vendorSubmittedDateTo = to;
+  vendorSubmittedPage = 1;
+  const user = currentUser();
+  if (user && user.role === "vendor") renderVendorOrders(Number(user.stallId));
+});
+
+document.getElementById("vendor-order-date-clear").addEventListener("click", () => {
+  document.getElementById("vendor-order-date-filter").reset();
+  vendorSubmittedDateFrom = "";
+  vendorSubmittedDateTo = "";
+  vendorSubmittedPage = 1;
+  const user = currentUser();
+  if (user && user.role === "vendor") renderVendorOrders(Number(user.stallId));
+});
+
 document.getElementById("profile-logout").addEventListener("click", () => {
   clearSession();
   renderAccount();
   showHome();
 });
-
-document.getElementById("vendor-add-customer").addEventListener("click", () => {
-  const form = document.getElementById("vendor-add-customer-form");
-  form.hidden = !form.hidden;
-  if (!form.hidden) document.getElementById("vendor-customer-name").focus();
-});
-
-document.getElementById("vendor-add-customer-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const user = currentUser();
-  if (!user || user.role !== "vendor") return;
-  const name = document.getElementById("vendor-customer-name").value.trim();
-  if (!name) return;
-  const stallId = Number(user.stallId);
-  const { queues, queue } = getVendorQueue(stallId);
-  queue.waiting.push({
-    number: getNextQueueNumber(stallId),
-    name,
-    service: document.getElementById("vendor-customer-service").value,
-  });
-  saveVendorQueues(queues);
-  event.currentTarget.reset();
-  event.currentTarget.hidden = true;
-  renderVendorQueue(stallId);
-});
-
-function updateVendorQueue(action) {
-  const user = currentUser();
-  if (!user || user.role !== "vendor") return;
-  const stallId = Number(user.stallId);
-  const { queues, queue } = getVendorQueue(stallId);
-  if (action === "pause") {
-    queue.paused = !queue.paused;
-  } else if (action === "next" && !queue.paused) {
-    if (queue.nowServing) queue.waiting.unshift(queue.nowServing);
-    queue.nowServing = queue.waiting.shift() || null;
-  } else if (action === "served" && queue.nowServing) {
-    queue.served = (queue.served || 0) + 1;
-    queue.nowServing = null;
-  } else if (action === "skip" && queue.nowServing) {
-    queue.waiting.push(queue.nowServing);
-    queue.nowServing = queue.waiting.shift() || null;
-  }
-  saveVendorQueues(queues);
-  renderVendorQueue(stallId);
-}
-
-document.getElementById("vendor-call-next").addEventListener("click", () => updateVendorQueue("next"));
-document.getElementById("vendor-mark-served").addEventListener("click", () => updateVendorQueue("served"));
-document.getElementById("vendor-skip-customer").addEventListener("click", () => updateVendorQueue("skip"));
-document.getElementById("vendor-pause-queue").addEventListener("click", () => updateVendorQueue("pause"));
 
 document.getElementById("vendor-sound-toggle").addEventListener("click", async (event) => {
   const button = event.currentTarget;
@@ -2234,12 +2300,17 @@ document.getElementById("vendor-download-orders").addEventListener("click", () =
     const stallOrders = (Array.isArray(orders) ? orders : [])
       .filter((order) => order && Number(order.stallId) === Number(stall.id))
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const filteredStallOrders = filterOrdersByDateRange(
+      stallOrders,
+      vendorSubmittedDateFrom,
+      vendorSubmittedDateTo,
+    );
     const doc = new window.jspdf.jsPDF();
     doc.setFontSize(16);
     doc.text(`${stall.name} - Submitted orders`, 14, 18);
     doc.setFontSize(10);
     let y = 28;
-    stallOrders.forEach((order, index) => {
+    filteredStallOrders.forEach((order, index) => {
       if (y > 270) {
         doc.addPage();
         y = 18;
@@ -2251,7 +2322,7 @@ document.getElementById("vendor-download-orders").addEventListener("click", () =
       doc.text(`Total: ${peso(Number(order.total) || 0)} | ${orderStatusLabel(order)}`, 14, y + 10);
       y += 18;
     });
-    if (!stallOrders.length) doc.text("No submitted orders.", 14, y);
+    if (!filteredStallOrders.length) doc.text("No submitted orders in this date range.", 14, y);
     doc.save(`${stall.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-orders.pdf`);
   } catch (err) {
     document.getElementById("vendor-order-alert").textContent =
@@ -2323,6 +2394,11 @@ async function startApp() {
   renderHome();
   renderAccount();
   renderCart();
+  try {
+    await ensureDemoCustomerData();
+  } catch (err) {
+    authError(`Demo customer data could not be initialized: ${err.message}`);
+  }
   try {
     await ensureDemoVendorData();
   } catch (err) {
