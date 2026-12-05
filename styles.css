@@ -12,6 +12,7 @@
   --radius: 14px;
   --topbar-h: 64px;
   --chips-h: 52px;
+  --search-ad-h: 124px;
   --bottom-nav-height: 76px;
 }
 
@@ -84,8 +85,8 @@ h1, h2, h3 {
 /* ---------- Results layout ---------- */
 .layout {
   display: grid;
-  grid-template-columns: minmax(320px, 1.05fr) minmax(230px, 280px) minmax(250px, 1.2fr);
-  height: calc(100vh - var(--topbar-h) - var(--chips-h) - var(--bottom-nav-height));
+  grid-template-columns: minmax(320px, 1.05fr) minmax(250px, 1.2fr);
+  height: calc(100vh - var(--topbar-h) - var(--chips-h) - var(--search-ad-h) - var(--bottom-nav-height));
 }
 #results.map-only .layout {
   grid-template-columns: 1fr;
@@ -97,36 +98,46 @@ h1, h2, h3 {
   height: 100%;
 }
 #results.list-only .layout {
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 300px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
-  height: calc(100vh - var(--topbar-h) - var(--chips-h) - var(--bottom-nav-height));
+  height: calc(100vh - var(--topbar-h) - var(--chips-h) - var(--search-ad-h) - var(--bottom-nav-height));
 }
 #results.list-only .panel {
   grid-area: 1 / 1;
   overflow-y: auto;
 }
-#results.list-only .search-ad-sidebar {
-  grid-area: 1 / 2;
-}
 #results.list-only #map { display: none; }
-#results.map-only .search-ad-sidebar { display: none; }
 #results.has-recent-searches .layout {
-  height: calc(100vh - var(--topbar-h) - var(--chips-h) - 42px - var(--bottom-nav-height));
+  height: calc(100vh - var(--topbar-h) - var(--chips-h) - var(--search-ad-h) - 42px - var(--bottom-nav-height));
 }
 #results.has-recent-searches.list-only .layout {
-  height: calc(100vh - var(--topbar-h) - var(--chips-h) - 42px - var(--bottom-nav-height));
+  height: calc(100vh - var(--topbar-h) - var(--chips-h) - var(--search-ad-h) - 42px - var(--bottom-nav-height));
 }
 .panel { overflow-y: auto; padding: 16px 20px 32px; }
 #map { height: 100%; min-height: 300px; z-index: 0; }
 .search-ad-sidebar {
-  overflow-y: auto;
-  padding: 16px;
-  border-left: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: var(--search-ad-h);
+  height: var(--search-ad-h);
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.search-ad-sidebar h2 { margin: 0 0 14px; font-size: 1.1rem; }
-.search-ad-grid { display: grid; gap: 12px; }
-.search-ad-grid .ad-card { min-height: 150px; }
+.search-ad-heading h2 { margin: 2px 0 0; font-size: 1.1rem; }
+.search-ad-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.search-ad-grid .ad-card {
+  min-height: 104px;
+  grid-template-areas: "art copy";
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  align-items: center;
+  padding: 10px;
+}
+.search-ad-grid .ad-art { height: 64px; font-size: 2rem; }
+.search-ad-grid .ad-label { display: none; }
 
 .count { margin: 0 0 12px; color: var(--muted); font-size: .9rem; }
 
@@ -304,28 +315,32 @@ h1, h2, h3 {
   #map { order: -1; height: 38vh; }
   .panel { overflow: visible; }
   #results:not(.list-only):not(.map-only) .layout {
-    grid-template-rows: 38vh 1fr auto;
-  }
-  #results:not(.list-only):not(.map-only) .search-ad-sidebar {
-    grid-area: 3 / 1;
-    border-left: 0;
-    border-top: 1px solid var(--line);
+    grid-template-rows: 38vh 1fr;
   }
   #results.list-only .layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto;
     height: auto;
   }
   #results.list-only .panel {
     grid-area: auto;
     overflow: visible;
   }
-  #results.list-only .search-ad-sidebar {
-    grid-area: auto;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
   #results.list-only #map { display: none; }
+  .search-ad-sidebar {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    height: auto;
+    min-height: 128px;
+    padding: 8px 12px;
+  }
+  .search-ad-heading { display: flex; align-items: baseline; gap: 8px; }
+  .search-ad-heading h2 { margin: 0; }
+  .search-ad-grid {
+    grid-template-columns: repeat(3, minmax(180px, 1fr));
+    overflow-x: auto;
+  }
+  .search-ad-grid .ad-card { min-height: 84px; }
   .topbar { gap: 12px; padding: 0 12px; }
   .chips { padding: 0 12px; }
 }
