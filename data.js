@@ -17,8 +17,6 @@ const STALLS = [
     area: "Luntiang Pilipinas Forest Park loop",
     open: 10,
     close: 20,
-    rating: 4.7,
-    deliveryFee: 15,
     eta: "5–10 min",
     menu: [
       { name: "Isaw (5 sticks)", price: 45, desc: "Grilled chicken intestine, vinegar dip" },
@@ -38,8 +36,6 @@ const STALLS = [
     area: "Luntiang Pilipinas Forest Park loop",
     open: 6,
     close: 18,
-    rating: 4.5,
-    deliveryFee: 15,
     eta: "5–15 min",
     menu: [
       { name: "Tapsilog", price: 85, desc: "Beef tapa, garlic rice, fried egg" },
@@ -59,8 +55,6 @@ const STALLS = [
     area: "Luntiang Pilipinas Forest Park loop",
     open: 9,
     close: 19,
-    rating: 4.6,
-    deliveryFee: 15,
     eta: "5–10 min",
     menu: [
       { name: "Classic milk tea (L)", price: 75, desc: "Black tea, pearls, 50% sugar" },
@@ -80,8 +74,6 @@ const STALLS = [
     area: "Luntiang Pilipinas Forest Park loop",
     open: 7,
     close: 17,
-    rating: 4.4,
-    deliveryFee: 15,
     eta: "5–15 min",
     menu: [
       { name: "Goto (regular)", price: 50, desc: "Beef tripe rice porridge, toasted garlic" },
@@ -100,8 +92,6 @@ const STALLS = [
     area: "Luntiang Pilipinas Forest Park loop",
     open: 13,
     close: 19,
-    rating: 4.8,
-    deliveryFee: 10,
     eta: "5–10 min",
     menu: [
       { name: "Turon (3 pcs)", price: 35, desc: "Saba banana and langka in caramelized wrapper" },
@@ -120,8 +110,6 @@ const STALLS = [
     area: "Luntiang Pilipinas Forest Park loop",
     open: 11,
     close: 20,
-    rating: 4.6,
-    deliveryFee: 20,
     eta: "10–15 min",
     menu: [
       { name: "Chicken inasal (1 pc)", price: 110, desc: "Marinated grilled chicken, rice, atsara" },
@@ -170,8 +158,6 @@ DEMO_STALLS.forEach(({ name, category, emoji, dish, price, lat, lng }, index) =>
     area: "Luntiang Pilipinas Forest Park loop",
     open: 7,
     close: 19,
-    rating: 4.2 + (index % 7) / 10,
-    deliveryFee: 15,
     eta: "5–15 min",
     menu: [{ name: dish, price, desc: "Sample menu item" }]
   });
