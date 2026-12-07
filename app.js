@@ -881,10 +881,12 @@ $placeOrder.addEventListener("click", () => {
     const savedOrders = localStorage.getItem(ORDERS_KEY);
     const orders = savedOrders ? JSON.parse(savedOrders) : [];
     if (!Array.isArray(orders)) throw new Error("Saved order data is invalid.");
+    const customer = currentUser();
     orders.push({
       id: createOrderId(),
       stallId,
-      customerEmail: currentUser()?.email || "",
+      customerEmail: customer?.email || "",
+      customerName: customer?.name || "",
       createdAt: new Date().toISOString(),
       total: orderTotal,
       itemSummary: items.map((item) => `${item.quantity} × ${item.name}`).join(", "),
@@ -1653,6 +1655,7 @@ function renderVendorOrders(stallId) {
   const pendingOrders = vendorOrders.filter((order) =>
     order.orderStatus !== "completed" && order.orderStatus !== "cancelled" && order.demoSample !== true);
   const pendingCount = document.getElementById("vendor-pending-count");
+  const users = getUsers();
   pendingCount.textContent = String(pendingOrders.length);
   document.getElementById("vendor-submitted-count").textContent = String(vendorOrders.length);
   document.getElementById("vendor-pending-empty").hidden = pendingOrders.length > 0;
@@ -1660,6 +1663,7 @@ function renderVendorOrders(stallId) {
   pendingOrders.forEach((order) => {
     const row = document.createElement("tr");
     const dateCell = document.createElement("td");
+    const customerCell = document.createElement("td");
     const itemsCell = document.createElement("td");
     const totalCell = document.createElement("td");
     const paymentCell = document.createElement("td");
@@ -1667,6 +1671,7 @@ function renderVendorOrders(stallId) {
     const actionCell = document.createElement("td");
     const date = new Date(order.createdAt);
     dateCell.textContent = !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Date unavailable";
+    customerCell.textContent = getOrderCustomerName(order, users);
     itemsCell.textContent = String(order.itemSummary || "Items unavailable");
     totalCell.textContent = peso(Number(order.total));
     paymentCell.textContent = order.payment === "gcash" ? "GCash" : order.payment === "maya" ? "Maya" : "Unspecified";
@@ -1683,7 +1688,7 @@ function renderVendorOrders(stallId) {
     confirmButton.addEventListener("click", () => advanceVendorOrder(order.id, stallId));
     statusCell.textContent = orderTrackingText(order);
     actionCell.appendChild(confirmButton);
-    row.append(dateCell, itemsCell, totalCell, paymentCell, statusCell, actionCell);
+    row.append(dateCell, customerCell, itemsCell, totalCell, paymentCell, statusCell, actionCell);
     pendingList.appendChild(row);
   });
   list.replaceChildren();
@@ -1707,12 +1712,14 @@ function renderVendorOrders(stallId) {
   submittedOrders.slice(submittedStart, submittedStart + RESULTS_PER_PAGE).forEach((order) => {
     const row = document.createElement("tr");
     const dateCell = document.createElement("td");
+    const customerCell = document.createElement("td");
     const itemsCell = document.createElement("td");
     const totalCell = document.createElement("td");
     const paymentCell = document.createElement("td");
     const statusCell = document.createElement("td");
     const date = new Date(order.createdAt);
     dateCell.textContent = !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Date unavailable";
+    customerCell.textContent = getOrderCustomerName(order, users);
     itemsCell.textContent = String(order.itemSummary || "Items unavailable");
     totalCell.textContent = peso(Number(order.total));
     const paymentMethod = order.payment === "gcash" ? "GCash" : order.payment === "maya" ? "Maya" : "";
@@ -1722,7 +1729,7 @@ function renderVendorOrders(stallId) {
         ? `Vendor confirmed · ${paymentMethod} (demo)`
         : `Unpaid${paymentMethod ? ` · ${paymentMethod}` : ""}`;
     statusCell.textContent = orderTrackingText(order);
-    row.append(dateCell, itemsCell, totalCell, paymentCell, statusCell);
+    row.append(dateCell, customerCell, itemsCell, totalCell, paymentCell, statusCell);
     list.appendChild(row);
   });
 
@@ -1749,6 +1756,17 @@ function renderVendorOrders(stallId) {
       pagination.appendChild(button);
     }
   }
+}
+
+function getOrderCustomerName(order, users) {
+  if (typeof order.customerName === "string" && order.customerName.trim()) {
+    return order.customerName.trim();
+  }
+  if (order.demoSample === true) return "Demo Customer";
+  const customer = order.customerEmail && users[order.customerEmail];
+  return customer && typeof customer.name === "string" && customer.name.trim()
+    ? customer.name.trim()
+    : "Name unavailable";
 }
 
 function filterOrdersByDateRange(orders, from, to) {
@@ -2312,6 +2330,7 @@ document.getElementById("vendor-download-orders").addEventListener("click", () =
       vendorSubmittedDateFrom,
       vendorSubmittedDateTo,
     );
+    const users = getUsers();
     const doc = new window.jspdf.jsPDF();
     doc.setFontSize(16);
     doc.text(`${stall.name} - Submitted orders`, 14, 18);
@@ -2325,9 +2344,10 @@ document.getElementById("vendor-download-orders").addEventListener("click", () =
       const date = new Date(order.createdAt);
       const dateLabel = !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Date unavailable";
       doc.text(`${index + 1}. ${dateLabel}`, 14, y);
-      doc.text(`Items: ${String(order.itemSummary || "Unavailable")}`, 14, y + 5);
-      doc.text(`Total: ${peso(Number(order.total) || 0)} | ${orderStatusLabel(order)}`, 14, y + 10);
-      y += 18;
+      doc.text(`Customer: ${getOrderCustomerName(order, users)}`, 14, y + 5);
+      doc.text(`Items: ${String(order.itemSummary || "Unavailable")}`, 14, y + 10);
+      doc.text(`Total: ${peso(Number(order.total) || 0)} | ${orderStatusLabel(order)}`, 14, y + 15);
+      y += 23;
     });
     if (!filteredStallOrders.length) doc.text("No submitted orders in this date range.", 14, y);
     doc.save(`${stall.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-orders.pdf`);
