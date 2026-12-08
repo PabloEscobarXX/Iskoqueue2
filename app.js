@@ -362,7 +362,7 @@ function renderHome() {
 
   const adGrid = document.getElementById("home-ad-grid");
   adGrid.replaceChildren();
-  ["featured", "compact", "deal"].forEach((variant, index) => {
+  ["featured", "deal"].forEach((variant, index) => {
     adGrid.appendChild(createSponsoredAd(STALLS[index], variant));
   });
 
@@ -371,7 +371,7 @@ function renderHome() {
 
   const cartAds = document.getElementById("cart-ad-grid");
   cartAds.replaceChildren(
-    createSponsoredAd(STALLS[1], "compact"),
+    createSponsoredAd(STALLS[1], "featured"),
     createSponsoredAd(STALLS[4], "deal"),
     createSponsoredAd(STALLS[6], "compact"),
   );
@@ -380,7 +380,6 @@ function renderHome() {
   searchAds.replaceChildren(
     createSponsoredAd(STALLS[2], "featured", "list"),
     createSponsoredAd(STALLS[4], "deal", "list"),
-    createSponsoredAd(STALLS[10], "compact", "list"),
   );
 }
 
