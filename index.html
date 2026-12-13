@@ -333,12 +333,7 @@
               <button class="link-btn" type="button" id="vendor-sound-toggle" aria-pressed="false">Enable order sound</button>
             </div>
             <p id="vendor-order-alert" class="vendor-order-alert" role="status" aria-live="polite">New orders will appear here while this dashboard is open.</p>
-            <div class="admin-table-wrap">
-              <table class="admin-table">
-                <thead><tr><th scope="col">Received</th><th scope="col">Customer</th><th scope="col">Items</th><th scope="col">Total</th><th scope="col">Payment</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
-                <tbody id="vendor-pending-list"></tbody>
-              </table>
-            </div>
+            <div class="vendor-active-orders" id="vendor-pending-list"></div>
             <p id="vendor-pending-empty" class="admin-empty">No active orders.</p>
           </section>
         </section>
@@ -482,7 +477,6 @@
   <main class="cart-page" id="cart-page" hidden>
     <header class="cart-page-header">
       <div>
-        <p class="section-kicker">CAMPUS FOOD RUN</p>
         <h1>Your cart</h1>
       </div>
       <button class="cart-back" type="button" id="cart-close"><span aria-hidden="true">←</span> Continue browsing</button>
@@ -528,10 +522,40 @@
             <p class="cart-hint payment-warning">Demo checkout only. Confirm payment with the vendor; payment is not processed by this app.</p>
           </div>
           <div class="order-complete" id="order-complete" hidden>
-            <h3>Order submitted!</h3>
-            <p id="order-complete-message"></p>
+            <div class="order-success-icon" aria-hidden="true">✓</div>
+            <h3>Order Submitted!</h3>
+            <p class="order-success-message" id="order-complete-message"></p>
+            <span class="order-payment-status">Awaiting Payment</span>
+            <p class="order-number">Order No. <strong id="order-complete-number"></strong></p>
+            <button class="cart-checkout order-proceed" type="button" id="proceed-payment">Proceed to Payment</button>
             <button class="cart-checkout" type="button" id="cancel-active-order" hidden>Cancel order · 2:00</button>
-            <button class="cart-checkout" type="button" id="new-order">Done</button>
+          </div>
+          <div class="submit-payment" id="submit-payment" hidden>
+            <h3>Submit Payment</h3>
+            <span class="submit-payment-status">Payment Pending</span>
+            <h4>Order Confirmed</h4>
+            <dl class="payment-summary">
+              <div><dt>Order Number</dt><dd id="payment-order-number"></dd></div>
+              <div><dt>Vendor</dt><dd id="payment-vendor"></dd></div>
+              <div><dt>Total Amount</dt><dd id="payment-total"></dd></div>
+              <div><dt>Payment Method</dt><dd id="payment-method"></dd></div>
+            </dl>
+            <section class="payment-details" aria-labelledby="payment-details-title">
+              <h4 id="payment-details-title">Payment Details</h4>
+              <p>Pay using the vendor's verified GCash QR code, then enter your transaction details below.</p>
+              <div class="payment-qr-card" id="payment-qr-card">
+                <div class="payment-qr-placeholder" aria-hidden="true">▦</div>
+                <strong id="payment-qr-name">Vendor's GCash QR Code</strong>
+                <span id="payment-qr-note">QR code displayed here</span>
+              </div>
+              <label for="payment-reference">Reference Number</label>
+              <div class="reference-hint"><span aria-hidden="true">ⓘ</span> Enter the last 6 digits only of your GCash reference number (e.g., 123456).</div>
+              <input class="payment-input" id="payment-reference" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Enter last 6 digits of reference number" />
+              <label for="payment-amount">Amount Paid</label>
+              <input class="payment-input" id="payment-amount" type="text" inputmode="decimal" readonly />
+              <p class="payment-verification-note">Your payment will be subject to vendor verification. Do not submit payment details unless you have completed the transaction.</p>
+              <button class="cart-checkout submit-payment-button" type="button" id="submit-payment-details" disabled>Submit Payment Details</button>
+            </section>
           </div>
         </div>
       </section>
