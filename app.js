@@ -752,6 +752,7 @@ $cartCheckout.addEventListener("click", () => {
   $pickupStep.hidden = false;
   $reviewStep.hidden = true;
   $orderComplete.hidden = true;
+  document.getElementById("submit-payment").hidden = true;
   document.getElementById("checkout-step-label").textContent = "1 of 2 · Pickup";
   document.getElementById("checkout-back").hidden = true;
   selectedPayment = "";
@@ -825,6 +826,14 @@ document.getElementById("review-order").addEventListener("click", () => {
 });
 
 document.getElementById("checkout-back").addEventListener("click", () => {
+  const submitPayment = document.getElementById("submit-payment");
+  if (!submitPayment.hidden) {
+    submitPayment.hidden = true;
+    $orderComplete.hidden = false;
+    document.getElementById("checkout-step-label").textContent = "Order submitted";
+    document.getElementById("checkout-back").hidden = true;
+    return;
+  }
   $reviewStep.hidden = true;
   $pickupStep.hidden = false;
   document.getElementById("checkout-step-label").textContent = "1 of 2 · Pickup";
@@ -876,13 +885,16 @@ $placeOrder.addEventListener("click", () => {
     return;
   }
   const orderTotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  let submittedDisplayNumber = "";
   try {
     const savedOrders = localStorage.getItem(ORDERS_KEY);
     const orders = savedOrders ? JSON.parse(savedOrders) : [];
     if (!Array.isArray(orders)) throw new Error("Saved order data is invalid.");
     const customer = currentUser();
+    const displayNumber = createOrderDisplayNumber(orders);
     orders.push({
       id: createOrderId(),
+      displayNumber,
       stallId,
       customerEmail: customer?.email || "",
       customerName: customer?.name || "",
@@ -896,27 +908,97 @@ $placeOrder.addEventListener("click", () => {
     });
     localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
     activeCustomerOrderId = orders[orders.length - 1].id;
+    submittedDisplayNumber = displayNumber;
   } catch (err) {
     $cartMessage.textContent = `This demo order could not be saved: ${err.message}`;
     return;
   }
   document.getElementById("order-complete-message").textContent =
-    `Your demo order was sent to the vendor. Pickup: ${selectedPickupDescription()}. Payment: ${selectedPayment === "gcash" ? "GCash" : "Maya"}. This app did not collect or verify payment.`;
+    `Your order has been sent to ${stall.name}.`;
+  document.getElementById("order-complete-number").textContent =
+    submittedDisplayNumber || "ISKO-2026-001";
   $reviewStep.hidden = true;
   $orderComplete.hidden = false;
   document.getElementById("checkout-step-label").textContent = "Order submitted";
+  document.getElementById("checkout-back").hidden = true;
   const cancelButton = document.getElementById("cancel-active-order");
-  cancelButton.hidden = false;
+  cancelButton.hidden = true;
   cancelButton.disabled = false;
   cancelButton.textContent = "Cancel order · 2:00";
+  document.getElementById("order-success-payment").hidden = true;
+  const proceedButton = document.getElementById("proceed-payment");
+  proceedButton.hidden = false;
+  proceedButton.textContent = "Proceed to Payment";
   renderCustomerOrderChat();
 });
 
-document.getElementById("new-order").addEventListener("click", () => {
+document.getElementById("proceed-payment").addEventListener("click", () => {
+  const item = cart.values().next().value;
+  const stall = item ? STALLS.find((entry) => entry.id === Number(item.key.split(":")[0])) : null;
+  const methodLabel = selectedPayment === "gcash" ? "GCash" : "Maya";
+  const total = [...cart.values()].reduce((sum, entry) => sum + entry.price * entry.quantity, 0);
+  $orderComplete.hidden = true;
+  const submitPayment = document.getElementById("submit-payment");
+  submitPayment.hidden = false;
+  document.getElementById("checkout-step-label").textContent = "Submit Payment";
+  document.getElementById("payment-order-number").textContent =
+    document.getElementById("order-complete-number").textContent;
+  document.getElementById("payment-vendor").textContent = stall ? stall.name : "Vendor";
+  document.getElementById("payment-total").textContent = peso(total);
+  document.getElementById("payment-method").textContent = methodLabel;
+  document.getElementById("payment-amount").value = peso(total);
+  document.getElementById("payment-qr-name").textContent = `Vendor's ${methodLabel} QR Code`;
+  document.getElementById("payment-qr-note").textContent = "QR code displayed here";
+  const qrCard = document.getElementById("payment-qr-card");
+  qrCard.querySelector("img")?.remove();
+  qrCard.querySelector(".payment-qr-placeholder").hidden = false;
+  const qrPath = stall?.paymentQr?.[selectedPayment];
+  if (qrPath) {
+    qrCard.querySelector(".payment-qr-placeholder").hidden = true;
+    const image = document.createElement("img");
+    image.src = qrPath;
+    image.alt = `${methodLabel} QR code`;
+    image.addEventListener("error", () => {
+      image.remove();
+      qrCard.querySelector(".payment-qr-placeholder").hidden = false;
+      document.getElementById("payment-qr-note").textContent =
+        "QR image could not be loaded";
+    }, { once: true });
+    qrCard.insertBefore(image, document.getElementById("payment-qr-name"));
+  }
+  document.getElementById("payment-reference").value = "";
+  document.getElementById("submit-payment-details").disabled = true;
+});
+
+document.getElementById("payment-reference").addEventListener("input", (event) => {
+  event.target.value = event.target.value.replace(/\D/g, "").slice(0, 6);
+  document.getElementById("submit-payment-details").disabled =
+    !/^\d{6}$/.test(event.target.value);
+});
+
+document.getElementById("submit-payment-details").addEventListener("click", () => {
+  const reference = document.getElementById("payment-reference").value;
+  if (!/^\d{6}$/.test(reference)) return;
+  try {
+    const savedOrders = localStorage.getItem(ORDERS_KEY);
+    const orders = savedOrders ? JSON.parse(savedOrders) : [];
+    if (Array.isArray(orders)) {
+      const order = orders.find((entry) => entry.id === activeCustomerOrderId);
+      if (order) {
+        order.paymentReference = reference;
+        order.paymentStatus = "pending-verification";
+        order.paymentSubmittedAt = new Date().toISOString();
+        localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+      }
+    }
+  } catch (err) {
+    $cartMessage.textContent = `Could not save payment details: ${err.message}`;
+  }
   cart.clear();
   renderCart();
   $checkoutFlow.hidden = true;
   $cartContent.hidden = false;
+  document.getElementById("submit-payment").hidden = true;
   closeCartPage();
 });
 
@@ -1172,6 +1254,17 @@ function randomSalt() {
 function createOrderId() {
   if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `${Date.now()}-${randomSalt()}`;
+}
+
+function createOrderDisplayNumber(orders) {
+  const year = new Date().getFullYear();
+  let highest = 0;
+  orders.forEach((order) => {
+    if (!order || typeof order.displayNumber !== "string") return;
+    const match = order.displayNumber.match(/^ISKO-(\d{4})-(\d+)$/);
+    if (match && Number(match[1]) === year) highest = Math.max(highest, Number(match[2]));
+  });
+  return `ISKO-${year}-${String(highest + 1).padStart(3, "0")}`;
 }
 
 function canCancelOrder(order) {
@@ -1660,35 +1753,115 @@ function renderVendorOrders(stallId) {
   document.getElementById("vendor-pending-empty").hidden = pendingOrders.length > 0;
   pendingList.replaceChildren();
   pendingOrders.forEach((order) => {
-    const row = document.createElement("tr");
-    const dateCell = document.createElement("td");
-    const customerCell = document.createElement("td");
-    const itemsCell = document.createElement("td");
-    const totalCell = document.createElement("td");
-    const paymentCell = document.createElement("td");
-    const statusCell = document.createElement("td");
-    const actionCell = document.createElement("td");
+    const card = document.createElement("article");
+    card.className = "vendor-order-card";
+
+    const summary = document.createElement("div");
+    const cardHead = document.createElement("div");
+    cardHead.className = "vendor-order-card-head";
+    const orderName = document.createElement("strong");
+    orderName.textContent = order.displayNumber || `Order ${String(order.id).slice(0, 8).toUpperCase()}`;
+    const statusBadge = document.createElement("span");
+    statusBadge.className = "vendor-order-status";
+    statusBadge.textContent = orderStatusLabel(order);
+    cardHead.append(orderName, statusBadge);
+
     const date = new Date(order.createdAt);
-    dateCell.textContent = !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Date unavailable";
-    customerCell.textContent = getOrderCustomerName(order, users);
-    itemsCell.textContent = String(order.itemSummary || "Items unavailable");
-    totalCell.textContent = peso(Number(order.total));
-    paymentCell.textContent = order.payment === "gcash" ? "GCash" : order.payment === "maya" ? "Maya" : "Unspecified";
-    const confirmButton = document.createElement("button");
-    confirmButton.type = "button";
-    confirmButton.className = "vendor-confirm-button";
+    const meta = document.createElement("div");
+    meta.className = "vendor-order-meta";
+    [
+      ["Received", !Number.isNaN(date.getTime()) ? date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable"],
+      ["Customer", getOrderCustomerName(order, users)],
+      ["Total", peso(Number(order.total))],
+      ["Pickup", order.pickupDescription || "As soon as ready"],
+    ].forEach(([label, value]) => {
+      const line = document.createElement("span");
+      const name = document.createElement("span");
+      const amount = document.createElement("strong");
+      name.textContent = label;
+      amount.textContent = value;
+      line.append(name, amount);
+      meta.appendChild(line);
+    });
+    summary.append(cardHead, meta);
+
+    const items = document.createElement("div");
+    items.className = "vendor-order-items";
+    const itemsHeading = document.createElement("h3");
+    itemsHeading.textContent = "Items";
+    const itemsText = document.createElement("p");
+    itemsText.textContent = String(order.itemSummary || "Items unavailable");
+    const progress = document.createElement("div");
+    progress.className = "vendor-order-progress";
+    const progressIndex = order.orderStatus === "awaiting-confirmation" ? 0
+      : order.orderStatus === "preparing" ? 1
+        : order.orderStatus === "ready-for-pickup" ? 2 : 0;
+    ["Confirmed", "Preparing", "Ready"].forEach((label, index) => {
+      const segment = document.createElement("span");
+      segment.className = index <= progressIndex ? "is-active" : "";
+      segment.title = label;
+      progress.appendChild(segment);
+    });
+    items.append(itemsHeading, itemsText, progress);
+
+    const payment = document.createElement("div");
+    payment.className = "vendor-payment-panel";
+    const paymentHeading = document.createElement("h3");
+    paymentHeading.textContent = "Payment";
+    const paymentMethod = order.payment === "gcash" ? "GCash" : order.payment === "maya" ? "Maya" : "Unspecified";
+    const paymentBadge = document.createElement("span");
+    const paymentStatus = order.paymentStatus || "unpaid";
+    paymentBadge.className = "vendor-order-status";
+    if (paymentStatus === "vendor-confirmed" || paymentStatus === "demo-received") {
+      paymentBadge.classList.add("is-paid");
+      paymentBadge.textContent = `${paymentMethod} received`;
+    } else if (paymentStatus === "pending-verification") {
+      paymentBadge.classList.add("is-warning");
+      paymentBadge.textContent = "Verify payment";
+    } else if (paymentStatus === "rejected") {
+      paymentBadge.classList.add("is-rejected");
+      paymentBadge.textContent = "Payment rejected";
+    } else {
+      paymentBadge.textContent = `Awaiting ${paymentMethod}`;
+    }
+    const reference = document.createElement("div");
+    reference.className = "vendor-payment-reference";
+    const referenceLabel = document.createElement("span");
+    referenceLabel.textContent = "Ref. last 6";
+    const referenceValue = document.createElement("strong");
+    referenceValue.textContent = order.paymentReference ? `••••${order.paymentReference}` : "Not submitted";
+    reference.append(referenceLabel, referenceValue);
+    const paymentActions = document.createElement("div");
+    paymentActions.className = "vendor-payment-actions";
+    if (paymentStatus === "pending-verification") {
+      const accept = document.createElement("button");
+      accept.type = "button";
+      accept.className = "vendor-payment-accept";
+      accept.textContent = "Confirm payment";
+      accept.addEventListener("click", () => updateVendorPaymentStatus(order.id, stallId, "vendor-confirmed"));
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.className = "vendor-payment-reject";
+      reject.textContent = "Reject";
+      reject.addEventListener("click", () => updateVendorPaymentStatus(order.id, stallId, "rejected"));
+      paymentActions.append(accept, reject);
+    }
+    payment.append(paymentHeading, paymentBadge, reference, paymentActions);
+
     const nextAction = {
       "awaiting-confirmation": "Confirm & start preparing",
       preparing: "Mark ready for pickup",
       "ready-for-pickup": "Mark completed",
     }[order.orderStatus] || "Update order";
-    confirmButton.textContent = nextAction;
-    confirmButton.setAttribute("aria-label", `${nextAction} for ${peso(Number(order.total))}`);
-    confirmButton.addEventListener("click", () => advanceVendorOrder(order.id, stallId));
-    statusCell.textContent = orderTrackingText(order);
-    actionCell.appendChild(confirmButton);
-    row.append(dateCell, customerCell, itemsCell, totalCell, paymentCell, statusCell, actionCell);
-    pendingList.appendChild(row);
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "vendor-order-action";
+    action.textContent = nextAction;
+    action.setAttribute("aria-label", `${nextAction} for ${peso(Number(order.total))}`);
+    action.addEventListener("click", () => advanceVendorOrder(order.id, stallId));
+
+    card.append(summary, items, payment, action);
+    pendingList.appendChild(card);
   });
   list.replaceChildren();
   const submittedOrders = filterOrdersByDateRange(
@@ -1776,6 +1949,30 @@ function filterOrdersByDateRange(orders, from, to) {
     const createdAt = new Date(order.createdAt).getTime();
     return Number.isFinite(createdAt) && createdAt >= start && createdAt <= end;
   });
+}
+
+function updateVendorPaymentStatus(orderId, stallId, paymentStatus) {
+  try {
+    const storedOrders = localStorage.getItem(ORDERS_KEY);
+    const orders = storedOrders ? JSON.parse(storedOrders) : [];
+    if (!Array.isArray(orders)) throw new Error("Saved order data is invalid.");
+    const order = orders.find((entry) => entry && entry.id === orderId && Number(entry.stallId) === Number(stallId));
+    if (!order) return;
+    order.paymentStatus = paymentStatus;
+    order.paymentStatusUpdatedAt = new Date().toISOString();
+    if (paymentStatus === "vendor-confirmed") {
+      order.confirmedAt = order.paymentStatusUpdatedAt;
+      order.confirmedBy = currentUser()?.email || "";
+    }
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+    renderVendorOrders(stallId);
+    document.getElementById("vendor-order-alert").textContent =
+      paymentStatus === "vendor-confirmed"
+        ? "Payment confirmed and recorded."
+        : "Payment marked as rejected.";
+  } catch (err) {
+    document.getElementById("vendor-order-alert").textContent = `Could not update payment: ${err.message}`;
+  }
 }
 
 function advanceVendorOrder(orderId, stallId) {
